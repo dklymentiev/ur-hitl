@@ -6,6 +6,10 @@ hitl knows nothing about the programs that call it. Any number of independent ca
 
 hitl does not deliver anything. The caller gets a link and sends it to the person over whatever channel it already uses.
 
+## Why
+
+When an agent pauses for a person's approval, usually all that remains is a row such as `approved_by: user_17, approved_at: 14:02`, written by the same platform that runs the agent. It does not show who answered, what they were shown, or that the answer was meant for this action and this deadline, and anyone with write access to that database could have written it. hitl makes the decision a signed object instead: bound to one request and to the content shown, sealed to the program that asked, signed by the person's passkey, and checked by that program against keys it pinned itself, without trusting the server in between. The longer story, with examples and pilot numbers: [An Approval Is Not a Database Row](https://klymentiev.com/blog/approval-is-not-a-database-row).
+
 ## How it works
 
 1. The caller writes a request: content blocks (text, HTML, images, PDF, video, audio, files) and the allowed answers (buttons, form fields, a comment). It can also design the whole page.
@@ -23,6 +27,18 @@ hitl does not deliver anything. The caller gets a link and sends it to the perso
 - **Caller-chosen strictness.** Per request: a fresh device confirmation, or an unlocked device session no older than the caller allows.
 - **Verifiable client.** The client is not built: the files in the repository are the files served. Every one is listed with its hash in a release manifest and loaded with Subresource Integrity, and anyone can compare a deployment with a checkout of the source.
 - **Agnostic.** No coupling to any particular caller, product or platform.
+
+## What it guarantees and what it does not
+
+For a caller that uses the caller library and has pinned the recipient's keys outside the service. The full lists are in [SECURITY.md](SECURITY.md).
+
+| Guaranteed | Not guaranteed |
+|---|---|
+| The answer was signed by a passkey the caller pinned for this person, with user verification | That the person read or understood the request: a signature proves the credential, not attention |
+| It is bound to this request, its content, its policy and its deadline; an answer that arrives late is not an approval | That the page was genuine: the service serves the web client, so a malicious service could serve modified code |
+| The service cannot read the answer, swap the person's keys, or rename or extend a request | Secrecy of metadata: who asks whom, when, sizes, whether a request was opened |
+| The answer fits the caller's own schema and is consumed once | Timely delivery: the service can hold an answer back until the deadline passes |
+| No verified answer, no action: when the service is unreachable the caller holds | That a request shown under a caller's name came from that caller (no real caller accepts the answer to a forged one) |
 
 ## Status
 

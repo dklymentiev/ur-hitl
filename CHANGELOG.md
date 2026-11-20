@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-11-19
+
+- README: a short "Why" section on what an approval row in a database does not prove, with a link to the article "An Approval Is Not a Database Row", and a table of what hitl guarantees and what it does not (the full lists stay in SECURITY.md).
+
 ## [0.2.0] - 2026-11-19
 
 - Removed the Dictate control and browser speech-recognition access from decision forms: the button was not needed.
