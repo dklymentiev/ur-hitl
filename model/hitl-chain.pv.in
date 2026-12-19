@@ -1,0 +1,98 @@
+(* hitl protocol v2: the recipient's key statement chain (G5), symbolic model for ProVerif.
+
+   The attacker is the network and the service together, as in hitl.pv.in: it serves the chain, can
+   show any statement, can create credentials of its own, and gets every signature the recipient's
+   devices make. What is modelled (spec, "Recipient keys"):
+     - First enrolment: the new device signs statement 1, which lists only its own credential.
+     - Pinning: the caller learns the fingerprint of statement 1 out of band (a private table), and
+       accepts statement 1 only if it hashes to that fingerprint and is signed by the one credential
+       it lists.
+     - Adding a device: on the new device's page, the existing credential signs statement 2, which
+       lists the set statement 1 lists plus the credential the page has just created itself. The new
+       credential comes from the authenticator in that page, not from the service.
+     - The caller replays the chain from its pin: statement 2 must name statement 1 in prev and be
+       signed by a credential statement 1 lists. It then trusts the credentials statement 2 lists.
+   G5 (Q7): every credential a caller trusts for a recipient is one that recipient's own devices
+   created and signed into the chain.
+
+   Bounded: one pin and one later statement per chain (unbounded repetition of both). Epochs,
+   withholding of newer statements, retirement and time are out of the model; withholding is a
+   stated limit in the spec.
+
+   Variants (cpp -D):
+     NO_SIGNER_CHECK   the caller checks statement 2's signature against any credential statement 2
+                       itself lists, not against the set before it.
+     NO_PREV_CHECK     the caller does not check that statement 2 names statement 1.
+     NO_FINGERPRINT    the caller pins statement 1 on the service's word, without the comparison. *)
+
+free c: channel.
+
+type sskey.
+type spkey.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; verify(sign(m, k), m, spk(k)) = true.
+fun h(bitstring): bitstring.
+
+const t_statement: bitstring.
+const one: bitstring.
+const two: bitstring.
+const nil: bitstring.
+
+(* Pinned fingerprints: recipient id, SHA-256 of statement 1. Filled by the recipient's device and
+   read by honest callers through the out-of-band comparison; the attacker cannot write it. *)
+table fingerprint(bitstring, bitstring).
+
+event Created(bitstring, spkey).
+event Trusted(bitstring, spkey).
+
+(* Q0. The honest chain is followed: a caller trusts some credential. Expected "false". *)
+query me: bitstring, k: spkey; event(Trusted(me, k)).
+
+(* Q7. A credential a caller trusts for a recipient was created by that recipient's own device. *)
+query me: bitstring, k: spkey; event(Trusted(me, k)) ==> event(Created(me, k)).
+
+(* A device adds another one: the existing credential signs the extended set. *)
+let AddDevice(me: bitstring, skOld: sskey, st1: bitstring) =
+  new skNew: sskey;
+  event Created(me, spk(skNew));
+  out(c, spk(skNew));
+  let st2 = (t_statement, me, two, h(st1), (spk(skOld), spk(skNew))) in
+  out(c, (st2, sign(h(st2), skOld))).
+
+let Recipient =
+  new me: bitstring;
+  new skFirst: sskey;
+  event Created(me, spk(skFirst));
+  let st1 = (t_statement, me, one, nil, spk(skFirst)) in
+  insert fingerprint(me, h(st1));
+  out(c, (me, st1, sign(h(st1), skFirst)));
+  ! AddDevice(me, skFirst, st1).
+
+(* A caller pins a recipient from statement 1 and the fingerprint, then follows one statement. *)
+let Caller =
+  in(c, (me: bitstring, st1: bitstring, sig1: bitstring));
+#ifndef NO_FINGERPRINT
+  get fingerprint(=me, fp) in
+  if fp = h(st1) then
+#endif
+  let (=t_statement, =me, =one, =nil, k1: spkey) = st1 in
+  if verify(sig1, h(st1), k1) then
+  event Trusted(me, k1);
+  in(c, (st2: bitstring, sig2: bitstring));
+  let (=t_statement, =me, =two, prev: bitstring, (ka: spkey, kb: spkey)) = st2 in
+#ifndef NO_PREV_CHECK
+  if prev = h(st1) then
+#endif
+#ifndef NO_SIGNER_CHECK
+  if verify(sig2, h(st2), k1) then
+  (event Trusted(me, ka)) | (event Trusted(me, kb)).
+#else
+  (* A failing destructor makes a whole condition fail, so the two signers are two branches. *)
+  ( if verify(sig2, h(st2), ka) then (event Trusted(me, ka)) | (event Trusted(me, kb)) )
+  | ( if verify(sig2, h(st2), kb) then (event Trusted(me, ka)) | (event Trusted(me, kb)) ).
+#endif
+
+process
+  ( ! Recipient ) | ( ! Caller )

@@ -1,0 +1,156 @@
+(* hitl protocol v2, fresh assurance path, symbolic model for ProVerif 2.05.
+
+   The attacker is the network and the service together: it sees and makes every message, it holds
+   a registered caller key of its own, and it can show any request to any recipient. Honest callers
+   pin each recipient's keys out of band (the fingerprint comparison), modelled as a private table.
+
+   Out of the model, stated in the paper: the client code the service serves (assumed genuine), time
+   (ttl, created_at, signed_at), answer padding and length, the key statement chain, device sessions,
+   the PRF wrapping of the encryption key on the device.
+
+   Ablations: this file goes through cpp. Each -D flag removes one binding; see run.sh. *)
+
+free c: channel.
+
+type skey.
+type pkey.
+type sskey.
+type spkey.
+
+(* Sealed box: anonymous, probabilistic public-key encryption. *)
+fun pk(skey): pkey.
+fun seal(bitstring, pkey, bitstring): bitstring.
+reduc forall m: bitstring, k: skey, r: bitstring; open(seal(m, pk(k), r), k) = m.
+
+(* Signatures: Ed25519 caller key, WebAuthn credential. *)
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; verify(sign(m, k), m, spk(k)) = true.
+
+(* SHA-256 as a random oracle. *)
+fun h(bitstring): bitstring.
+
+(* What the person decides, as a function of what the page shows: manifest and payload. Private:
+   only a recipient device computes it, the attacker cannot. *)
+fun decide(bitstring, bitstring): bitstring [private].
+
+(* Pinned recipients: id, encryption public key, credential public key. Filled by enrolment and
+   read by honest callers; the attacker cannot write it. *)
+table pinned(bitstring, pkey, spkey).
+
+event CallerMade(bitstring, bitstring).
+event Shown(bitstring, bitstring, bitstring).
+event Signed(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring).
+event Accept(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring).
+
+(* Q0. Sanity: the honest run completes, so the properties below are not vacuous. Expected "false"
+   (ProVerif finds a trace that reaches Accept). *)
+query r: bitstring, rid: bitstring, hb: bitstring, hm: bitstring, hp: bitstring, a: bitstring;
+  event(Accept(r, rid, hb, hm, hp, a)).
+
+(* Q1. An honest caller's content stays secret. *)
+query attacker(new content).
+
+(* Q2. The answer a person gives to an honest caller's request stays secret. *)
+query m: bitstring, p: bitstring; event(CallerMade(m, p)) && attacker(decide(m, p)).
+
+(* Q3. Injective agreement: an honest caller accepts an answer only if the pinned recipient signed
+   exactly that answer to exactly that request, and accepts each signed answer once. *)
+query r: bitstring, rid: bitstring, hb: bitstring, hm: bitstring, hp: bitstring, a: bitstring;
+  inj-event(Accept(r, rid, hb, hm, hp, a)) ==> inj-event(Signed(r, rid, hb, hm, hp, a)).
+
+(* Q4. No re-pairing: a page that shows an honest caller's payload shows it with that caller's own
+   manifest (question, answer key, policy, reference). *)
+query r: bitstring, m: bitstring, m1: bitstring, p: bitstring;
+  event(Shown(r, m, p)) && event(CallerMade(m1, p)) ==> event(CallerMade(m, p)).
+
+(* The recipient's page: open the request, check it, show it, sign the answer. *)
+let Page(me: bitstring, skR: skey, skCred: sskey) =
+  in(c, (body: bitstring, cct: bitstring, pct: bitstring));
+  let (rid: bitstring, cid: bitstring, rcpt: bitstring, hcct: bitstring, hpct: bitstring,
+       apk: pkey, ref: bitstring, pol: bitstring) = body in
+  if rcpt = me then
+  if hcct = h(cct) then
+  if hpct = h(pct) then
+  let m = open(cct, skR) in
+  let p = open(pct, skR) in
+  let (msalt: bitstring, mrid: bitstring, mcid: bitstring, mref: bitstring, mpol: bitstring,
+       mapk: pkey, phash: bitstring) = m in
+  let (psalt: bitstring, content: bitstring, pmsalt: bitstring) = p in
+#ifndef NO_SEALED_COPY_CHECK
+  (* The page acts on the sealed copy and refuses a body that differs from it. *)
+  if mrid = rid && mcid = cid && mref = ref && mpol = pol && mapk = apk then
+  let akey = mapk in
+#else
+  (* Ablation: the page takes the answer key from the body the service presents. *)
+  let akey = apk in
+#endif
+#ifndef NO_CROSS_BINDING
+  (* Manifest and payload name each other. *)
+  if phash = h(p) then
+  if pmsalt = msalt then
+#endif
+  event Shown(me, m, p);
+  let a = decide(m, p) in
+  new r: bitstring;
+  let act = seal(a, akey, r) in
+#ifndef NO_CREATION_HASH
+  let hb = h(body) in
+#else
+  let hb = rid in
+#endif
+  let rec = (rid, hb, h(m), h(p), act) in
+  event Signed(me, rid, hb, h(m), h(p), a);
+  out(c, (rec, sign(h(rec), skCred))).
+
+(* An honest caller: build one request to a pinned recipient, then accept one answer to it. *)
+let Caller(cid: bitstring, skCall: sskey) =
+  get pinned(rcpt, pkR, pkCred) in
+  in(c, (ref: bitstring, pol: bitstring));
+  new rid: bitstring;
+  new msalt: bitstring;
+  new psalt: bitstring;
+  new content: bitstring;
+  new ansk: skey;
+  new r1: bitstring;
+  new r2: bitstring;
+  let p = (psalt, content, msalt) in
+  let m = (msalt, rid, cid, ref, pol, pk(ansk), h(p)) in
+  let cct = seal(m, pkR, r1) in
+  let pct = seal(p, pkR, r2) in
+  let body = (rid, cid, rcpt, h(cct), h(pct), pk(ansk), ref, pol) in
+  event CallerMade(m, p);
+  out(c, (body, sign(body, skCall), cct, pct));
+#ifndef NO_SINGLE_USE
+  in(c, (rec: bitstring, sig: bitstring));
+#else
+  (* Ablation: the caller keeps no record of consumed answers. *)
+  ! in(c, (rec: bitstring, sig: bitstring));
+#endif
+  if verify(sig, h(rec), pkCred) then
+#ifndef NO_CREATION_HASH
+  let hb = h(body) in
+#else
+  let hb = rid in
+#endif
+#ifndef NO_RECORD_CHECK
+  let (=rid, =hb, =h(m), =h(p), act: bitstring) = rec in
+#else
+  (* Ablation: the caller checks the signature but not which request the record names. *)
+  let (xrid: bitstring, xhb: bitstring, xhm: bitstring, xhp: bitstring, act: bitstring) = rec in
+#endif
+  let a = open(act, ansk) in
+  event Accept(rcpt, rid, hb, h(m), h(p), a).
+
+(* Enrolment: a recipient with its encryption key and credential, pinned by honest callers. *)
+let Recipient =
+  new me: bitstring;
+  new skR: skey;
+  new skCred: sskey;
+  insert pinned(me, pk(skR), spk(skCred));
+  out(c, (me, pk(skR), spk(skCred)));
+  ! Page(me, skR, skCred).
+
+process
+  ( ! Recipient )
+  | ( ! new cid: bitstring; new skCall: sskey; out(c, (cid, spk(skCall))); ! Caller(cid, skCall) )

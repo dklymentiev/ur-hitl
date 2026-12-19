@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-19
+
+The repository is now called **ur-hitl**, after the protocol: UR-HITL, Untrusted-Relay Human-in-the-Loop. The program keeps the name hitl. Files, commands, settings and every signed or stored format are unchanged, so callers, devices and pinned keys keep working.
+
+### Added
+
+- **Formal model** (`model/`). ProVerif models of the protocol with the service and the network as the attacker: secrecy of the content and the answer, indistinguishability of a "yes" from a "no", answers accepted exactly once, device sessions and the key statement chain, each with variants that remove one check.
+- **The relay as the adversary** (`tests/relay.py`, `tests/relay.mjs`, `tests/literature.mjs`). Every value a lying service can change is changed in turn, for the caller and for the page; attacks from the literature; and the attacks that do succeed, shown as limits.
+- **Mutation run** (`tests/mutation.py`, `tests/mutation_suite.sh`). Switches off each check of the caller library and the page, one at a time, and reports whether a test notices.
+- Tests for checks the mutation run found untested: the review of an answered request, key statements, encodings.
+
+### Changed
+
+- The "no PRF" enrolment message names the real cause (a passkey store without PRF, such as the Bitwarden browser extension) and points to Windows Hello or Google Password Manager; it no longer claims Samsung Pass lacks PRF. Platform support in the specification carries the results of tests on real devices on 2026-12-18.
+- The specification says that a full-page design signs every control it binds, shown or hidden.
+
 ## [0.2.1] - 2026-11-19
 
 - README: a short "Why" section on what an approval row in a database does not prove, with a link to the article "An Approval Is Not a Database Row", and a table of what hitl guarantees and what it does not (the full lists stay in SECURITY.md).

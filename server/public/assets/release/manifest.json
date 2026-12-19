@@ -14,8 +14,8 @@
             "sri": "sha384-uj62oy76l27Bkf3eEP5knMYc094z6HzwAR7Rn8ZZcBBsg5nMibZXSvjRqgZMFg/L"
         },
         "app.js": {
-            "sha256": "864edf04c852ec17acf382cefa47b934e7774c120ca5a9e73e166f9470cc6a88",
-            "sri": "sha384-RZ9uh/B7FrQhHHr3CtcyuYlwXv1oXBXm+SZ6dOBWGQlqjyjZ25xdNcOScPtmHxVo"
+            "sha256": "1a2e0afdf4090fadae985ebf662f30d87ef0e68d8eff491fd8f661dd74e27138",
+            "sri": "sha384-9dC3mxO80Bdo9qkasjh/ppTuBq0SbdM2AoUjOdWWMfsnqD6DhPJLl36JYVFgK52A"
         },
         "vendor/pdfjs/pdf.min.mjs": {
             "sha256": "f80490490320511e5df18c580b9edd6b5db8058dceebaf6f161992e0a964b9e2",

@@ -46,5 +46,10 @@ for (const v of P.chains) {
 }
 for (const v of P.answers) expect('answers', v.name, h.jcs(h.shapeAnswer(v.schema, v.choice, v.fields, v.comment)), h.jcs(v.answer));
 
+// What the encoders must refuse: a second spelling of the same bytes, and numbers with no canonical form.
+const refusal = (fn) => { try { return fn(); } catch (e) { return e.message.split(':')[0]; } };
+for (const text of ['a+b/', 'ab==', 'ab c', 'abcde', 7, null]) expect('bad_base64', String(text), refusal(() => h.unb64u(text)), 'invalid base64url');
+for (const value of [1.5, [1.5], { a: 2 ** 53 }, NaN]) expect('bad_jcs', String(value), refusal(() => h.jcs(value)), 'jcs');
+
 console.log(JSON.stringify({ status: failed.length ? 'failed' : 'ok', checks: count, failed }, null, 4));
 process.exit(failed.length ? 1 : 0);

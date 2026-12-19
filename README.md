@@ -1,6 +1,8 @@
-# hitl
+# UR-HITL
 
-A human-in-the-loop service. A program that needs a person to take part (approve an action, choose between options, review a document, fill in a short form) sends a request; the person gets a short link, reviews what the request shows on their own device, and answers. The program gets back a structured answer, signed by the person's device.
+An open implementation of UR-HITL (Untrusted-Relay Human-in-the-Loop), a protocol for getting one person's signed decision through a service that is not trusted. The program is called hitl.
+
+hitl is a human-in-the-loop service. A program that needs a person to take part (approve an action, choose between options, review a document, fill in a short form) sends a request; the person gets a short link, reviews what the request shows on their own device, and answers. The program gets back a structured answer, signed by the person's device.
 
 hitl knows nothing about the programs that call it. Any number of independent callers can use one deployment.
 
@@ -57,6 +59,10 @@ tools/             release manifest, deployment verification, pre-publish check
 deploy/            Dockerfile, gunicorn settings, example compose file
 tests/e2e.mjs      end-to-end test with a virtual authenticator, including a service that lies to the page
 tests/hostile.py   a lying service against the caller library, hostile clients against the service
+tests/relay.*      the service as the adversary: every value it can change, changed in turn (caller, page)
+tests/literature.mjs  attacks from the related literature, on the page
+tests/mutation.py  switches off each check in turn and sees whether a test notices
+model/             ProVerif models of the protocol and their variants
 tests/vectors*     shared test vectors (canonical JSON, signed objects, assertions, key chains) and their runners
 docs/spec.md       specification
 ```

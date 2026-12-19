@@ -574,8 +574,11 @@ async function enrol(token, info, label) {
   }});
   const prfExt = cred.getClientExtensionResults().prf;
   if (!prfExt || !(prfExt.enabled || prfExt.results)) {
-    throw new UserError('This authenticator does not support the PRF extension, which hitl needs to protect your key. '
-      + 'On Android, store passkeys in Google Password Manager (Samsung Pass does not support it). Remove the passkey just created and try again.');
+    // Name the cause the owner actually hit (a password manager extension that keeps passkeys without PRF)
+    // and only stores tested to work (spec.md, Platform support); no claim about stores not retested.
+    throw new UserError('The place this passkey was saved does not support the PRF extension, which hitl needs to protect your key. '
+      + 'Some password managers, such as the Bitwarden browser extension, do not support it. '
+      + 'Remove the passkey just created, then enrol again and save the passkey in Windows Hello or Google Password Manager.');
   }
   const credId = b64u(cred.rawId);
   let prf = prfExt.results?.first ? new Uint8Array(prfExt.results.first) : null;

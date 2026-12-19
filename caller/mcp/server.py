@@ -202,8 +202,8 @@ def ask_human(recipient: str, title: str, text: str, agent: str, choice_a: str =
         layout: "standard" (simple black and white page) or "full": your html is the whole page.
             In a full design, mark controls with data-hitl-field="<field name>", clickable
             options with data-hitl-choice="<value>", and use src="hitl:f0" (f0, f1, ... in
-            attachment order) for attached images and video. No scripts; the person confirms
-            in a bar that shows exactly what will be signed.
+            attachment order) for attached images and video. No scripts. Every bound control is
+            signed with its value, hidden ones included.
         allow_review: let the person open the link again after answering and see the request with
             their answer, read-only (for example to look up what they approved). Default off.
         attachments: files to show, e.g. [{"name": "label.png", "content_base64": "..."}]; optional

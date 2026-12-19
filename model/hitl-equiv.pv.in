@@ -1,0 +1,141 @@
+(* hitl protocol v2, fresh assurance path: answer indistinguishability (G2 as equivalence).
+
+   Same protocol and attacker as hitl.pv.in: the network and the service together see and make every
+   message, hold a caller key of their own and can show any request to any recipient.
+
+   hitl.pv.in proves that the attacker cannot derive the answer (Q2, reachability). That leaves open
+   whether it can tell "yes" from "no" without deriving the term. Here the two runs differ in exactly
+   one place: the answer the person gives to an honest caller's request is "yes" on the left and
+   "no" on the right. ProVerif proves observational equivalence of the biprocess (diff-equivalence).
+
+   Worst case for the question: the question itself is public (the attacker may know or guess exactly
+   what was asked, e.g. a $5000 transfer). Only the answer differs.
+
+   honest_mark is a modelling device, not a protocol field: it marks the manifest and the payload an
+   honest caller built, so the page can give the diff answer when it shows either of them and an
+   ordinary answer to every request the attacker builds itself. The attacker cannot forge it; if it
+   could get an honest manifest or payload answered to a key of its own, the diff answer would be
+   sealed to that key and the equivalence would fail. That is the attack the ablations reproduce.
+
+   A run ends with "Observational equivalence is true" or with a trace. After a trace ProVerif goes
+   on to look for simplified biprocesses, which can take very long; run.sh cuts that off, the trace
+   is already the result.
+
+   Ablations through cpp: -DNO_SEALED_COPY_CHECK, -DNO_CROSS_BINDING. CONTENT_DIFF additionally makes
+   the question differ (strong secrecy of the content together with the answer). LEAK_ANSWER is a
+   sanity check that must fail. *)
+
+free c: channel.
+
+type skey.
+type pkey.
+type sskey.
+type spkey.
+
+fun pk(skey): pkey.
+fun seal(bitstring, pkey, bitstring): bitstring.
+reduc forall m: bitstring, k: skey, r: bitstring; open(seal(m, pk(k), r), k) = m.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; verify(sign(m, k), m, spk(k)) = true.
+
+fun h(bitstring): bitstring.
+
+(* The two answers and the public question. *)
+const yes: bitstring.
+const no: bitstring.
+const question: bitstring.
+const question2: bitstring.
+
+(* The answer to any request the attacker builds: some public function of what the page shows. *)
+fun other_answer(bitstring, bitstring): bitstring.
+
+const honest_mark: bitstring [private].
+fun is_honest(bitstring): bool
+  reduc forall q: bitstring; is_honest((q, honest_mark)) = true
+  otherwise forall x: bitstring; is_honest(x) = false.
+
+table pinned(bitstring, pkey, spkey).
+
+let Page(me: bitstring, skR: skey, skCred: sskey) =
+  in(c, (body: bitstring, cct: bitstring, pct: bitstring));
+  let (rid: bitstring, cid: bitstring, rcpt: bitstring, hcct: bitstring, hpct: bitstring,
+       apk: pkey, ref: bitstring, pol: bitstring) = body in
+  if rcpt = me then
+  if hcct = h(cct) then
+  if hpct = h(pct) then
+  let m = open(cct, skR) in
+  let p = open(pct, skR) in
+  let (msalt: bitstring, mrid: bitstring, mcid: bitstring, mref: bitstring, mpol: bitstring,
+       mapk: pkey, phash: bitstring) = m in
+  let (psalt: bitstring, content: bitstring, pmsalt: bitstring) = p in
+#ifndef NO_SEALED_COPY_CHECK
+  if mrid = rid && mcid = cid && mref = ref && mpol = pol && mapk = apk then
+  let akey = mapk in
+#else
+  let akey = apk in
+#endif
+#ifndef NO_CROSS_BINDING
+  if phash = h(p) then
+  if pmsalt = msalt then
+#endif
+  (* The person gives the diff answer whenever the page shows an honest caller's manifest OR an
+     honest caller's payload, whatever it is paired with. In the protocol the question (title,
+     blocks, answers) sits in the manifest and the files in the payload; marking both is the
+     conservative choice: the attacker wins if it gets either honest part answered to a key of
+     its own. *)
+  let a = (if is_honest(msalt) = true || is_honest(content) = true then diff[yes, no]
+           else other_answer(m, p)) in
+#ifdef LEAK_ANSWER
+  (* Sanity check, not the protocol: the page also sends the answer in the clear. Expected: the
+     equivalence fails, so the true result above is not vacuous. *)
+  out(c, a);
+#endif
+  new r: bitstring;
+  let act = seal(a, akey, r) in
+  let hb = h(body) in
+  let rec = (rid, hb, h(m), h(p), act) in
+  out(c, (rec, sign(h(rec), skCred))).
+
+let Caller(cid: bitstring, skCall: sskey) =
+  get pinned(rcpt, pkR, pkCred) in
+  in(c, (ref: bitstring, pol: bitstring));
+  new rid: bitstring;
+  new ms0: bitstring;
+  (* The manifest salt carries the mark too (modelling device, see the header). *)
+  let msalt = (ms0, honest_mark) in
+  new psalt: bitstring;
+  new ansk: skey;
+  new r1: bitstring;
+  new r2: bitstring;
+#ifndef CONTENT_DIFF
+  let content = (question, honest_mark) in
+#else
+  let content = (diff[question, question2], honest_mark) in
+#endif
+  let p = (psalt, content, msalt) in
+  let m = (msalt, rid, cid, ref, pol, pk(ansk), h(p)) in
+  let cct = seal(m, pkR, r1) in
+  let pct = seal(p, pkR, r2) in
+  let body = (rid, cid, rcpt, h(cct), h(pct), pk(ansk), ref, pol) in
+  out(c, (body, sign(body, skCall), cct, pct));
+  in(c, (rec: bitstring, sig: bitstring));
+  if verify(sig, h(rec), pkCred) then
+  let hb = h(body) in
+  let (=rid, =hb, =h(m), =h(p), act: bitstring) = rec in
+  (* The caller opens the answer and keeps it; what it does with it afterwards is outside. *)
+  let a = open(act, ansk) in
+  0.
+
+let Recipient =
+  new me: bitstring;
+  new skR: skey;
+  new skCred: sskey;
+  insert pinned(me, pk(skR), spk(skCred));
+  out(c, (me, pk(skR), spk(skCred)));
+  ! Page(me, skR, skCred).
+
+process
+  ( ! Recipient )
+  | ( ! new cid: bitstring; new skCall: sskey; out(c, (cid, spk(skCall))); ! Caller(cid, skCall) )

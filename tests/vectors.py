@@ -53,6 +53,16 @@ def caller_unpad(padded: bytes) -> str | None:
         return None
 
 
+def refusal(fn, *args) -> object:
+    """The reason a caller function refuses with, or what it returned; a crash is reported as one."""
+    try:
+        return fn(*args)
+    except caller.Rejected as e:
+        return str(e)
+    except Exception as e:
+        return "crash: " + type(e).__name__
+
+
 def caller_chain(v: dict) -> dict | None:
     """A caller has no anchor: it replays a chain from its first statement, as at pinning."""
     pin = {"recipient_id": P["recipient_id"], "epoch": v["anchor"]["epoch"], "seq": 0, "head": "",
@@ -104,6 +114,15 @@ def main() -> int:
     for v in P["answers"]:
         expect("answers", v["name"], "caller", caller.schema_problem(v["schema"]), None)
         expect("answers", v["name"], "caller", caller.answer_problem(v["answer"], v["schema"]), None)
+
+    # What the encoders must refuse. Base64 decoders that skip foreign characters would give one value
+    # many spellings; a fraction has no canonical form here.
+    for text in ("a+b/", "ab==", "ab c", "abcde", "\u00e9abc", 7, None):
+        expect("bad_base64", repr(text), "caller", refusal(caller.unb64u, text), "malformed_base64")
+    for value in (1.5, [1.5], {"a": 1.5}):
+        expect("bad_jcs", repr(value), "caller", refusal(caller.jcs, value), "non_canonical_value")
+    for sig, pub in ((63, 32), (65, 32), (0, 32), (64, 31), (64, 0)):
+        expect("bad_signature_size", f"{sig}/{pub}", "caller", refusal(caller.sign_ok, bytes(sig), b"m", bytes(pub)), False)
 
     print(json.dumps({"status": "ok" if not failed else "failed", "checks": count, "failed": failed}, indent=4))
     return 0 if not failed else 1

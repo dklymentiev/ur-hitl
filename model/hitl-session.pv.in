@@ -1,0 +1,163 @@
+(* hitl protocol v2: the fresh path and the device-session path together, symbolic model for ProVerif.
+
+   Same attacker as hitl.pv.in: the network and the service together. What this file adds is the
+   session path of the spec ("Assurance policy and device sessions"): when the recipient unlocks a
+   device, the credential gesture also signs a delegation to a session key, and answers to requests
+   whose sealed policy is "session" may then be signed by that key without a new gesture. The caller
+   accepts a session-signed answer only when its own policy for that request is "session".
+
+   Variants (cpp -D):
+     LEAK_SESSION         every session key is given to the attacker (a device left unlocked, a
+                          browser compromise). The fresh path must still hold: Q6.
+     NO_POLICY_CHECK      the caller accepts a session-signed answer whatever its own policy.
+     PAGE_IGNORES_POLICY  the page signs with the session key whatever policy the sealed manifest
+                          names (it uses the session whenever one is open).
+
+   Out of the model, as in hitl.pv.in: time (session expiry, max_session_age, signed_at), the served
+   client code, padding, the key statement chain (hitl-chain.pv), PRF wrapping. *)
+
+free c: channel.
+
+type skey.
+type pkey.
+type sskey.
+type spkey.
+
+fun pk(skey): pkey.
+fun seal(bitstring, pkey, bitstring): bitstring.
+reduc forall m: bitstring, k: skey, r: bitstring; open(seal(m, pk(k), r), k) = m.
+
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; verify(sign(m, k), m, spk(k)) = true.
+
+fun h(bitstring): bitstring.
+fun decide(bitstring, bitstring): bitstring [private].
+
+const fresh: bitstring.
+const session: bitstring.
+(* Type tags: every signed object names its type (spec R11). *)
+const t_record: bitstring.
+const t_session: bitstring.
+
+table pinned(bitstring, pkey, spkey).
+
+event CallerMade(bitstring, bitstring).
+event Delegated(bitstring, spkey).
+event SignedFresh(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring).
+event SignedSession(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring).
+event Accept(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring, bitstring).
+
+(* Q0. Both paths complete. Expected "false" for each (a trace reaches it). *)
+query r: bitstring, rid: bitstring, hb: bitstring, hm: bitstring, hp: bitstring, a: bitstring;
+  event(Accept(r, rid, hb, hm, hp, a, fresh)).
+query r: bitstring, rid: bitstring, hb: bitstring, hm: bitstring, hp: bitstring, a: bitstring;
+  event(Accept(r, rid, hb, hm, hp, a, session)).
+
+(* Q2. The answer stays secret on both paths (not under LEAK_SESSION for session requests). *)
+query m: bitstring, p: bitstring; event(CallerMade(m, p)) && attacker(decide(m, p)).
+
+(* Q3. Injective agreement over both paths: each accepted answer was signed, once, by the pinned
+   recipient's page, by a gesture or by a session the recipient's credential delegated. *)
+query r: bitstring, rid: bitstring, hb: bitstring, hm: bitstring, hp: bitstring, a: bitstring, pol: bitstring;
+  inj-event(Accept(r, rid, hb, hm, hp, a, pol)) ==>
+    (inj-event(SignedFresh(r, rid, hb, hm, hp, a)) || inj-event(SignedSession(r, rid, hb, hm, hp, a))).
+
+(* Q6. A request whose policy is "fresh" is accepted only with a fresh gesture over exactly that
+   answer, never with a session signature, even when every session key has leaked. *)
+query r: bitstring, rid: bitstring, hb: bitstring, hm: bitstring, hp: bitstring, a: bitstring;
+  inj-event(Accept(r, rid, hb, hm, hp, a, fresh)) ==> inj-event(SignedFresh(r, rid, hb, hm, hp, a)).
+
+(* Open, check and decide a request; the part shared by both paths. Returns what the page signs. *)
+let Page(me: bitstring, skR: skey, skCred: sskey, ssk: sskey, deleg: bitstring, dsig: bitstring) =
+  in(c, (body: bitstring, cct: bitstring, pct: bitstring));
+  let (rid: bitstring, cid: bitstring, rcpt: bitstring, hcct: bitstring, hpct: bitstring,
+       apk: pkey, ref: bitstring, pol: bitstring) = body in
+  if rcpt = me then
+  if hcct = h(cct) then
+  if hpct = h(pct) then
+  let m = open(cct, skR) in
+  let p = open(pct, skR) in
+  let (msalt: bitstring, mrid: bitstring, mcid: bitstring, mref: bitstring, mpol: bitstring,
+       mapk: pkey, phash: bitstring) = m in
+  let (psalt: bitstring, content: bitstring, pmsalt: bitstring) = p in
+  if mrid = rid && mcid = cid && mref = ref && mpol = pol && mapk = apk then
+  if phash = h(p) then
+  if pmsalt = msalt then
+  let a = decide(m, p) in
+  new r: bitstring;
+  let act = seal(a, mapk, r) in
+  let hb = h(body) in
+  let rec = (t_record, rid, hb, h(m), h(p), act) in
+#ifndef PAGE_IGNORES_POLICY
+  if mpol = session then
+#else
+  if true then
+#endif
+  (
+    (* The device is unlocked and the request allows a session: no new gesture. *)
+    event SignedSession(me, rid, hb, h(m), h(p), a);
+    out(c, (rec, (session, deleg, dsig, sign(h(rec), ssk))))
+  ) else (
+    event SignedFresh(me, rid, hb, h(m), h(p), a);
+    out(c, (rec, (fresh, sign(h(rec), skCred))))
+  ).
+
+(* An unlocked device: one gesture signs the delegation to a new session key. *)
+let Device(me: bitstring, skR: skey, skCred: sskey) =
+  new ssk: sskey;
+  let deleg = (t_session, me, spk(ssk)) in
+  event Delegated(me, spk(ssk));
+#ifdef LEAK_SESSION
+  out(c, ssk);
+#endif
+  ! Page(me, skR, skCred, ssk, deleg, sign(h(deleg), skCred)).
+
+let Caller(cid: bitstring, skCall: sskey) =
+  get pinned(rcpt, pkR, pkCred) in
+  in(c, (ref: bitstring, pol: bitstring));
+  if pol = fresh || pol = session then
+  new rid: bitstring;
+  new msalt: bitstring;
+  new psalt: bitstring;
+  new content: bitstring;
+  new ansk: skey;
+  new r1: bitstring;
+  new r2: bitstring;
+  let p = (psalt, content, msalt) in
+  let m = (msalt, rid, cid, ref, pol, pk(ansk), h(p)) in
+  let cct = seal(m, pkR, r1) in
+  let pct = seal(p, pkR, r2) in
+  let body = (rid, cid, rcpt, h(cct), h(pct), pk(ansk), ref, pol) in
+  event CallerMade(m, p);
+  out(c, (body, sign(body, skCall), cct, pct));
+  in(c, (rec: bitstring, evidence: bitstring));
+  let hb = h(body) in
+  let (=t_record, =rid, =hb, =h(m), =h(p), act: bitstring) = rec in
+  let a = open(act, ansk) in
+  (
+    let (=fresh, sig: bitstring) = evidence in
+    if verify(sig, h(rec), pkCred) then
+    event Accept(rcpt, rid, hb, h(m), h(p), a, pol)
+  ) | (
+    let (=session, deleg: bitstring, dsig: bitstring, sig: bitstring) = evidence in
+#ifndef NO_POLICY_CHECK
+    if pol = session then
+#endif
+    let (=t_session, =rcpt, spkS: spkey) = deleg in
+    if verify(dsig, h(deleg), pkCred) then
+    if verify(sig, h(rec), spkS) then
+    event Accept(rcpt, rid, hb, h(m), h(p), a, pol)
+  ).
+
+let Recipient =
+  new me: bitstring;
+  new skR: skey;
+  new skCred: sskey;
+  insert pinned(me, pk(skR), spk(skCred));
+  out(c, (me, pk(skR), spk(skCred)));
+  ! Device(me, skR, skCred).
+
+process
+  ( ! Recipient )
+  | ( ! new cid: bitstring; new skCall: sskey; out(c, (cid, spk(skCall))); ! Caller(cid, skCall) )

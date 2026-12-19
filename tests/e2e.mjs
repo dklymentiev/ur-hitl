@@ -87,6 +87,24 @@ page.on('request', async (r) => {
 const lying = async (fn, during) => { lie = fn; try { return await during(); } finally { lie = null; } };
 const cdp = await page.createCDPSession();
 await cdp.send('WebAuthn.enable');
+const enrolUrl = run(`${ADMIN} enrol-link ${recipientId} "E2E Recipient"`);
+// A passkey store without PRF (the Bitwarden extension behaves so): enrolment is refused on the page,
+// with a message naming the cause, and the enrolment link stays unused.
+{
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
+    protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal',
+    hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: false,
+    automaticPresenceSimulation: true,
+  }});
+  await page.goto(enrolUrl, { waitUntil: 'networkidle0' });
+  await page.type('#label', 'no-prf');
+  await page.click('#enrol');
+  await page.waitForSelector('#error:not(:empty), #confirm-devices, #fingerprint', { timeout: 20000 });
+  const noPrf = await page.$eval('#error', e => e.textContent).catch(() => '');
+  check('an authenticator without PRF is refused with the cause named',
+    noPrf.includes('PRF') && noPrf.includes('password managers') && !noPrf.includes('Samsung'), noPrf);
+  await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+}
 await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
   protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal',
   hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true,
@@ -95,7 +113,6 @@ await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
 
 try {
   // Enrolment.
-  const enrolUrl = run(`${ADMIN} enrol-link ${recipientId} "E2E Recipient"`);
   await page.goto(enrolUrl, { waitUntil: 'networkidle0' });
   // Sessions off for the earlier checks (each unlocks explicitly); the session section turns them on.
   await page.evaluate(() => localStorage.setItem('hitl.sessionHours', '0'));

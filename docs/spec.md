@@ -41,7 +41,7 @@ Limits that hold even with genuine client code and that no mitigation here remov
 
 - **The caller chip is the service's statement.** Recipients pin no caller keys, and anyone can encrypt to a recipient. A lying service can show a request of its own making under any registered caller's name, sealed by itself with an answer key of its own, and so read what the recipient answers to it. No real caller will accept that answer, since it matches no request of theirs, but the recipient has answered a question that caller never asked. The chip means "this service says the request is from this caller", no more. What the service cannot do is mix its own with a caller's: a manifest and a payload name each other (see "Creation body"), so a caller's content is shown only with that caller's question, answer key and policy.
 - **The service chooses what to deliver and when.** It can show a request again after it was answered, since a device keeps no memory of its answers; of two genuine answers it can pass on either; it can delay an answer until the caller's deadline.
-- **A registered caller can address any recipient**, and with a full-page design can draw anything inside its own region, a false chip included. The service bar and the confirm bar are outside that region.
+- **A registered caller can address any recipient**, and with a full-page design can draw anything inside its own region, a false chip included. The service bar and the confirm bar are outside that region. Every control the design binds with `data-hitl-field` is signed with its value, whether the design shows it or hides it: hitl carries and signs what the caller asks, it does not judge whether the caller asks honestly.
 - **An unlocked session key has no forward secrecy.** Whoever obtains it while it lives can read every request sealed to that recipient.
 
 This caveat covers the served client code only. It does not cover what the service says through its API. A service that serves the genuine client can still lie in its answers: about a recipient's keys, about a request's id, about times. Neither the client nor the caller library may take such a value on the service's word (R10); the sections below say, for each value, what it is checked against.
@@ -217,15 +217,19 @@ A caller record: `caller_id`, `display_name`, `display_domain`, `verified_since`
 
 ## Platform support
 
-Tested 2026-09-25:
+Tested 2026-09-25 and 2026-12-18 (full cycle: enrol with PRF, pin, unlock, signed answer, consume):
 
 | Authenticator | PRF |
 |---|---|
-| Chrome 151 on Windows, platform passkey | works |
+| Chrome, Edge and Firefox 162 on Windows 11, Windows Hello | works |
+| Chrome on Windows with the Bitwarden extension holding the passkey | not supported (no PRF returned; enrolment refused) |
+| Chrome, Samsung Internet and Firefox 162 on Android 17 (Galaxy S25), Google Password Manager | works (Firefox trusts a private CA only after its hidden "Use third party CA certificates" setting) |
+| Samsung Internet on Android 17 (Galaxy S25), Samsung Pass on the phone itself | works |
 | Android phone over hybrid (QR), passkey in Google Password Manager | works |
-| Android phone over hybrid (QR), passkey in Samsung Pass | not supported (`enabled=false` at creation) |
+| A Google Password Manager passkey created on the phone, synced to Chrome on Windows | works, same credential and fingerprint |
+| Android phone over hybrid (QR), passkey in Samsung Pass | not supported on 2026-09-25 (`enabled=false` at creation); not retested |
 
-Not tested yet: iOS and macOS (iCloud Keychain), a FIDO2 hardware key, Firefox.
+Not tested yet: iOS and macOS (iCloud Keychain), a FIDO2 hardware key.
 
 ## Data flow
 
