@@ -12,6 +12,12 @@ hitl does not deliver anything. The caller gets a link and sends it to the perso
 
 When an agent pauses for a person's approval, usually all that remains is a row such as `approved_by: user_17, approved_at: 14:02`, written by the same platform that runs the agent. It does not show who answered, what they were shown, or that the answer was meant for this action and this deadline, and anyone with write access to that database could have written it. hitl makes the decision a signed object instead: bound to one request and to the content shown, sealed to the program that asked, signed by the person's passkey, and checked by that program against keys it pinned itself, without trusting the server in between. The longer story, with examples and pilot numbers: [An Approval Is Not a Database Row](https://klymentiev.com/blog/approval-is-not-a-database-row).
 
+## Paper
+
+Dmytro Klymentiev, *Sealed Approvals: Human Confirmation for AI Agents Through an Untrusted Relay*, version 1, 2026. [doi.org/10.5281/zenodo.25457308](https://doi.org/10.5281/zenodo.25457308)
+
+It describes the threat model, the protocol, the ProVerif proofs, the tests with a malicious relay, and the attacks that still succeed. Preprint, not peer reviewed. License of the paper: CC BY 4.0. The code stays under Apache-2.0.
+
 ## How it works
 
 1. The caller writes a request: content blocks (text, HTML, images, PDF, video, audio, files) and the allowed answers (buttons, form fields, a comment). It can also design the whole page.

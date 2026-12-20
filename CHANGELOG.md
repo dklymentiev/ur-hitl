@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-20
+
+- README: a "Paper" section with the DOI of the paper about the protocol, "Sealed Approvals: Human Confirmation for AI Agents Through an Untrusted Relay".
+- This changelog: the entry 0.1.0 called itself the first public release; the repository became public with 0.2.0.
+
 ## [0.3.0] - 2026-12-19
 
 The repository is now called **ur-hitl**, after the protocol: UR-HITL, Untrusted-Relay Human-in-the-Loop. The program keeps the name hitl. Files, commands, settings and every signed or stored format are unchanged, so callers, devices and pinned keys keep working.
@@ -37,7 +42,7 @@ The repository is now called **ur-hitl**, after the protocol: UR-HITL, Untrusted
 
 ## [0.1.0] - 2026-10-03
 
-First public release. Early and unaudited: read SECURITY.md before relying on it.
+First version. Early and unaudited: read SECURITY.md before relying on it. The repository became public on 2026-11-19, with 0.2.0.
 
 ### Added
 
